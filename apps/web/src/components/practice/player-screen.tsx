@@ -1,6 +1,6 @@
 "use client";
 
-import type { PlayerView, SelfRating, SupportLevel } from "@loopedu/shared";
+import type { Diagram, ExtraReview, PlayerView, SelfRating, Survey, SurveyResult, SupportLevel } from "@loopedu/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -8,6 +8,7 @@ import {
   ArrowLeftIcon,
   Banner,
   Button,
+  Card,
   EmptyState,
   Radio,
   SegmentedControl,
@@ -16,10 +17,12 @@ import {
   buttonClass,
 } from "@/components/shared";
 import { ApiRequestError } from "@/lib/api";
+import { DiagramView } from "./diagram-view";
 import { PhaseTimer } from "./phase-timer";
 import { practiceSource, reviewSource, type PlayerHeader } from "./player-source";
 import { LEVEL_LABEL, SECTION_LABEL, firstPhase, nextPhase, phaseSeconds, type Phase } from "./player-state";
 import { QuestionBody } from "./question-body";
+import { SurveyStep } from "./survey-step";
 
 const SUPPORT_OPTIONS = [
   { value: "sample", label: "Bài mẫu" },
@@ -38,6 +41,12 @@ const SUPPORT_HINT: Record<SupportLevel, string> = {
   sample: "Đọc theo bài mẫu nói về chính bạn. Hợp khi mới học đề này.",
   diagram: "Chỉ có từ khóa và cụm hữu ích, tự nói ý của mình.",
   none: "Chỉ có đề và đồng hồ, như lúc thi. Hợp khi đã quen đề.",
+};
+
+const EXTRA_TITLE: Record<Exclude<ExtraReview["status"], "not_needed">, string> = {
+  created: "Mình đã xếp thêm một lượt ôn vào ngày mai",
+  already_pending: "Bộ đề này đang có một lượt ôn thêm chờ bạn",
+  limit_reached: "Tuần này đã đủ lượt ôn thêm",
 };
 
 const header = (backHref: string, right?: string) => (
@@ -79,6 +88,11 @@ export function PlayerScreen({ mode, id }: { mode: "practice" | "review"; id: st
   const [completing, setCompleting] = useState(false);
   const [completeFailed, setCompleteFailed] = useState(false);
   const [finished, setFinished] = useState(false);
+  // Khảo sát sau khi nói không có bài mẫu: nộp xong máy chủ mới trả bài mẫu để đối chiếu (AC-REVIEW-04).
+  const [surveyResult, setSurveyResult] = useState<SurveyResult | null>(null);
+  const [surveyFailed, setSurveyFailed] = useState<string | null>(null);
+  const [extra, setExtra] = useState<ExtraReview | null>(null);
+  const [diagram, setDiagram] = useState<Diagram | null>(null);
 
   const fail = useCallback(
     (err: unknown) => {
@@ -90,7 +104,14 @@ export function PlayerScreen({ mode, id }: { mode: "practice" | "review"; id: st
     [router],
   );
 
-  const load = useCallback(() => source.loadHeader().then(setDetail, fail), [source, fail]);
+  const load = useCallback(
+    () =>
+      source.loadHeader().then((h) => {
+        setDetail(h);
+        if (h.defaultLevel) setLevel(h.defaultLevel);
+      }, fail),
+    [source, fail],
+  );
   const retry = () => {
     setFailure(null);
     void load();
@@ -124,7 +145,7 @@ export function PlayerScreen({ mode, id }: { mode: "practice" | "review"; id: st
     setCompleting(true);
     setCompleteFailed(false);
     try {
-      await source.complete(session.id, rating, level);
+      setExtra(await source.complete(session.id, rating, level));
       setFinished(true);
     } catch (err) {
       if (err instanceof ApiRequestError && err.code === "UNAUTHORIZED") return router.replace("/login");
@@ -134,8 +155,40 @@ export function PlayerScreen({ mode, id }: { mode: "practice" | "review"; id: st
     }
   }
 
+  async function submitSurvey(survey: Survey) {
+    if (!session || !source.submitSurvey) return;
+    setSurveyFailed(null);
+    try {
+      setSurveyResult(await source.submitSurvey(session.id, survey));
+    } catch (err) {
+      if (err instanceof ApiRequestError && err.code === "UNAUTHORIZED") return router.replace("/login");
+      setSurveyFailed(
+        err instanceof ApiRequestError && err.code === "CONFLICT"
+          ? "Lượt ôn này đã có khảo sát. Về danh sách ôn rồi mở lại để tiếp tục."
+          : "Thử lại sau vài giây. Câu trả lời của bạn chưa bị mất.",
+      );
+    }
+  }
+
+  // Sơ đồ chỉ mở sau khi nói xong (AC-DIAGRAM-02); đề không có sơ đồ thì bỏ qua, không báo lỗi.
+  useEffect(() => {
+    if (!finished || !session) return;
+    let live = true;
+    source.loadDiagram(session.id).then(
+      (d) => live && setDiagram(d),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [finished, session, source]);
+
   // Quay lại màn chọn mức hỗ trợ để mở một phiên mới.
   const again = () => {
+    setSurveyResult(null);
+    setSurveyFailed(null);
+    setExtra(null);
+    setDiagram(null);
     setSession(null);
     setPhase({ kind: "done" });
     setRating(null);
@@ -219,9 +272,19 @@ export function PlayerScreen({ mode, id }: { mode: "practice" | "review"; id: st
   if (phase.kind === "done" && finished)
     return shell(
       header(back, "Xong"),
-      <Banner tone="success" title={source.doneTitle}>
-        Bạn tự đánh giá: {RATING_OPTIONS.find((o) => o.value === rating)?.label}.
-      </Banner>,
+      <div className="flex flex-col gap-4">
+        <Banner tone="success" title={source.doneTitle}>
+          Bạn tự đánh giá: {RATING_OPTIONS.find((o) => o.value === rating)?.label}.
+        </Banner>
+        {extra && extra.status !== "not_needed" && (
+          <Banner tone={extra.status === "limit_reached" ? "info" : "success"} title={EXTRA_TITLE[extra.status]}>
+            {extra.status === "limit_reached"
+              ? `Tuần này bạn đã có đủ ${extra.weeklyLimit} lượt ôn thêm. Lịch ôn D+3, D+7, D+21 vẫn giữ nguyên.`
+              : "Lịch ôn D+3, D+7, D+21 vẫn giữ nguyên."}
+          </Banner>
+        )}
+        {diagram && <DiagramView diagram={diagram} />}
+      </div>,
       <div className="flex gap-3">
         {source.canRetry && (
           <Button variant="outline" size="l" fullWidth onClick={again}>
@@ -234,10 +297,27 @@ export function PlayerScreen({ mode, id }: { mode: "practice" | "review"; id: st
       </div>,
     );
 
+  // Nói không có bài mẫu ở lượt ôn: khảo sát trước, rồi mới đến bài mẫu và tự đánh giá.
+  if (phase.kind === "done" && source.submitSurvey && level !== "sample" && !surveyResult)
+    return shell(
+      header(back, progress),
+      <SurveyStep level={level} content={session.content} onSubmit={submitSurvey} failed={surveyFailed} />,
+    );
+
   if (phase.kind === "done")
     return shell(
       header(back, progress),
       <div className="flex flex-col gap-5">
+        {surveyResult && surveyResult.sampleAnswers.length > 0 && (
+          <Card as="section" aria-label="Bài mẫu để đối chiếu" className="flex flex-col gap-2">
+            <p className="type-overline text-fg-secondary">Bài mẫu để đối chiếu</p>
+            {surveyResult.sampleAnswers.map((a) => (
+              <p key={a} className="type-reading">
+                {a}
+              </p>
+            ))}
+          </Card>
+        )}
         <fieldset className="flex flex-col gap-3">
           <legend className="type-h2 mb-1 text-heading">Bạn thấy lần này thế nào?</legend>
           <p className="type-body text-fg-secondary">Tự đánh giá thôi, để bạn biết mình nắm đề này đến đâu.</p>

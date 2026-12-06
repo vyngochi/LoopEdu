@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import pg from 'pg';
-import { DEFAULT_BLUEPRINT_RULES } from '@loopedu/shared';
+import { DEFAULT_BLUEPRINT_RULES, FRAMEWORKS } from '@loopedu/shared';
 
 try {
   process.loadEnvFile(resolve(import.meta.dirname, '../../../../.env'));
@@ -43,6 +43,16 @@ const SETS = [
       sample_answer:
         'I would like to talk about my smartphone. I started using it three years ago, and it is part of my daily routine. I am {{name}}, and in {{city}} I use it to study English every day.',
       personalization_defaults: { name: 'a learner', city: 'my city', occupation: 'a student', hobby: 'reading' },
+      structure: {
+        framework: 'mind_map_cue_points',
+        framework_version: 1,
+        nodes: [
+          { id: 'n1', label: 'what it is', keywords: ['smartphone'], point: 0 },
+          { id: 'n2', label: 'when you started', keywords: ['three years ago'], point: 1 },
+          { id: 'n3', label: 'how you use it', keywords: ['study English', 'every day'], point: 2 },
+          { id: 'n4', label: 'why it matters', keywords: ['daily routine'], point: 3, hint: 'Say why it matters to you.' },
+        ],
+      },
     },
   },
   {
@@ -119,6 +129,16 @@ try {
        values ($1, 1, 'active', $2, (select id from users where email = $3))
        on conflict (exam_type, version) do nothing`,
       [examType, JSON.stringify(DEFAULT_BLUEPRINT_RULES[examType]), USERS[0].email],
+    );
+  }
+  // The framework library: the four diagram frameworks of the MVP, active from the start. Node ranges and slots
+  // come from the same constant the API validates stored diagrams with.
+  for (const fw of Object.values(FRAMEWORKS)) {
+    await client.query(
+      `insert into frameworks (key, version, part_scope, node_schema_json, min_nodes, max_nodes, status, approved_by)
+       values ($1, $2, $3, $4, $5, $6, 'active', (select id from users where email = $7))
+       on conflict (key, version) do nothing`,
+      [fw.key, fw.version, fw.partScope.join(','), JSON.stringify({ slots: fw.slots }), fw.minNodes, fw.maxNodes, USERS[0].email],
     );
   }
   // Published sample sets (PRD tech 11.3 examples) so the catalog has something to show. Skipped when the

@@ -57,7 +57,7 @@ export function ReviewsScreen() {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-reading flex-col gap-6 px-4 py-4">
       <header>
-        <Link href="/" className={buttonClass({ variant: "ghost", size: "s" })}>
+        <Link href="/home" className={buttonClass({ variant: "ghost", size: "s" })}>
           <ArrowLeftIcon className="size-5" />
           Trang chủ
         </Link>

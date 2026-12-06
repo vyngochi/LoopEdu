@@ -48,10 +48,10 @@ export async function logout() {
 export const getMe =() => authed("GET", "/me", undefined, MeResponseSchema);
 export const updateProfile = (patch: UpdateProfileRequest) => authed("PUT", "/me/profile", patch, MeResponseSchema);
 
-/** Trang đích sau khi đăng nhập: chưa onboarding thì vào /onboarding. */
+/** Trang đích sau khi đăng nhập: trang chủ của người học; chưa onboarding thì vào /onboarding. */
 export async function pathAfterSignIn(): Promise<string> {
   try {
-    return isOnboarded((await getMe()).profile) ? "/" : "/onboarding";
+    return isOnboarded((await getMe()).profile) ? "/home" : "/onboarding";
   } catch {
     return "/";
   }

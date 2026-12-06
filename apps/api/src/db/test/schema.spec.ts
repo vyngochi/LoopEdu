@@ -53,11 +53,11 @@ async function newLearningItem(tag: string) {
 }
 
 describe('migrations from an empty database', () => {
-  it('create the 24 tables of spec section 11', async () => {
+  it('create the 24 tables of spec section 11 plus feedback_reviews', async () => {
     const { rows } = await pg.query<{ n: number }>(
       `select count(*)::int as n from pg_tables where schemaname = 'public'`,
     );
-    expect(rows[0].n).toBe(24);
+    expect(rows[0].n).toBe(25);
   });
 
   it('index topic embeddings with HNSW and answer a cosine query', async () => {

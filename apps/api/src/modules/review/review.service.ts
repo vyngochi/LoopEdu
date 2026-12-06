@@ -247,6 +247,11 @@ export class ReviewService {
     return this.repo.completedLocalDates(userId, timezone);
   }
 
+  /** For voice: the version this review is about, for the owner only. */
+  async voiceContext(userId: string, id: string): Promise<{ questionSetVersionId: string }> {
+    return { questionSetVersionId: (await this.owned(userId, id)).questionSetVersionId };
+  }
+
   private async owned(userId: string, id: string): Promise<ReviewTaskRow> {
     const task = await this.repo.findOwned(userId, id);
     if (!task) throw new ApiException('NOT_FOUND', 'Review task not found');

@@ -14,6 +14,8 @@ import {
   type ExamTrack,
   type Level,
   type MeResponse,
+  VOICE_POLICY_VERSION,
+  type VoiceEligibility,
 } from "@loopedu/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -24,6 +26,7 @@ import {
   Banner,
   Button,
   Checkbox,
+  Dialog,
   SegmentedControl,
   SelectField,
   Skeleton,
@@ -33,6 +36,8 @@ import {
 } from "@/components/shared";
 import { ApiRequestError } from "@/lib/api";
 import { getMe, updateProfile } from "@/lib/auth";
+import { VOICE_POLICY_VI } from "@/components/practice/consent-dialog";
+import { deleteVoiceData, getEligibility, setConsent } from "@/lib/voice";
 
 const TRACKS = [
   { value: "ielts", label: "IELTS" },
@@ -56,6 +61,74 @@ const fromProfile = (p: MeResponse["profile"]): Form => ({
  * Thiết lập: lộ trình (B30) và thông tin cá nhân hóa bài mẫu (B21). Mọi trường cá nhân hóa đều tùy chọn; để trống
  * thì bài mẫu dùng giá trị mặc định của bộ đề. Đổi lộ trình không xóa lịch ôn của lộ trình cũ.
  */
+/** Dữ liệu giọng nói (PRD 7.7): xem chính sách, rút lại đồng ý, xóa toàn bộ bản ghi và kết quả chấm. */
+function VoiceDataSection() {
+  const toast = useToast();
+  const [elig, setElig] = useState<VoiceEligibility | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    getEligibility().then(setElig, () => undefined);
+  }, []);
+
+  async function run(job: () => Promise<unknown>, ok: string) {
+    setBusy(true);
+    try {
+      await job();
+      toast(ok, "success");
+    } catch {
+      toast("Chưa thực hiện được. Kiểm tra mạng rồi thử lại.", "error");
+    } finally {
+      setBusy(false);
+      setConfirm(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="voice-title" className="flex flex-col gap-3">
+      <h2 id="voice-title" className="type-title text-heading">
+        Dữ liệu giọng nói
+      </h2>
+      <ul className="type-caption flex list-disc flex-col gap-1 pl-5 text-fg-secondary">
+        {VOICE_POLICY_VI.map((t) => (
+          <li key={t}>{t}</li>
+        ))}
+      </ul>
+      <p className="type-caption text-fg-secondary">
+        {elig?.consent === "granted" ? "Bạn đang cho phép xử lý giọng nói." : "Bạn chưa cho phép xử lý giọng nói. Mình sẽ hỏi trước lần ghi âm đầu tiên."}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {elig?.consent === "granted" && (
+          <Button variant="outline" size="s" disabled={busy} onClick={() => void run(async () => setElig(await setConsent("revoke", VOICE_POLICY_VERSION)), "Đã rút lại đồng ý.")}>
+            Rút lại đồng ý
+          </Button>
+        )}
+        <Button variant="danger" size="s" disabled={busy} onClick={() => setConfirm(true)}>
+          Xóa toàn bộ dữ liệu giọng nói
+        </Button>
+      </div>
+      <Dialog
+        open={confirm}
+        variant="alert"
+        onClose={() => setConfirm(false)}
+        title="Xóa toàn bộ dữ liệu giọng nói?"
+        description="File ghi âm, transcript và kết quả chấm sẽ bị xóa và không khôi phục được. Lịch sử luyện và lịch ôn vẫn giữ nguyên."
+        actions={
+          <>
+            <Button variant="outline" autoFocus onClick={() => setConfirm(false)}>
+              Giữ lại
+            </Button>
+            <Button variant="danger" loading={busy} onClick={() => void run(deleteVoiceData, "Đã xóa dữ liệu giọng nói.")}>
+              Xóa
+            </Button>
+          </>
+        }
+      />
+    </section>
+  );
+}
+
 export function SettingsScreen() {
   const router = useRouter();
   const toast = useToast();
@@ -198,6 +271,8 @@ export function SettingsScreen() {
                 })}
               </fieldset>
             </section>
+
+            <VoiceDataSection />
           </>
         )}
       </main>

@@ -10,3 +10,4 @@ export * from './personalization.js';
 export * from './practice.js';
 export * from './progress.js';
 export * from './review.js';
+export * from './voice.js';

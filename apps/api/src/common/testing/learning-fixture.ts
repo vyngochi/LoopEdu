@@ -96,5 +96,5 @@ export async function createLearningFixture(weeklyLimit?: number) {
     }
   }
 
-  return { db, close, state, admin, catalog, reviews, practice, quota, user, publish, at };
+  return { db, close, state, auth, admin, catalog, reviews, practice, quota, user, publish, at };
 }

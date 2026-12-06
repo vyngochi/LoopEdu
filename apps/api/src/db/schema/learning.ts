@@ -191,6 +191,10 @@ export const speakingAssessments = pgTable(
     audioAssetId: uuid('audio_asset_id').references(() => audioAssets.id, {
       onDelete: 'set null',
     }),
+    // The version that was spoken about; a review compares with earlier scored attempts of the same version.
+    questionSetVersionId: uuid('question_set_version_id').references(
+      () => questionSetVersions.id,
+    ),
     mode: assessmentMode('mode').notNull(),
     // Snapshot taken at job creation; removed together with the voice data.
     referenceText: text('reference_text'),
@@ -200,6 +204,8 @@ export const speakingAssessments = pgTable(
     rubricVersion: text('rubric_version'),
     attempts: integer('attempts').notNull().default(0),
     errorCode: text('error_code'),
+    // Set each time a worker claims the job; a claim older than 5 minutes counts as stuck and can be taken over.
+    processingStartedAt: timestamp('processing_started_at', { withTimezone: true }),
     createdAt: createdAt(),
     completedAt: timestamp('completed_at', { withTimezone: true }),
   },
@@ -215,6 +221,10 @@ export const speakingAssessments = pgTable(
     ),
     index('speaking_assessments_review_task_id_idx').on(t.reviewTaskId),
     index('speaking_assessments_audio_asset_id_idx').on(t.audioAssetId),
+    index('speaking_assessments_user_version_idx').on(
+      t.userId,
+      t.questionSetVersionId,
+    ),
     check('speaking_assessments_attempts_nonneg', sql`${t.attempts} >= 0`),
   ],
 );
@@ -249,5 +259,32 @@ export const feedbackReports = pgTable(
   (t) => [
     index('feedback_reports_assessment_id_idx').on(t.assessmentId),
     index('feedback_reports_reporter_id_idx').on(t.reporterId),
+    // One report per learner and result; repeating it is a no-op.
+    unique('feedback_reports_assessment_reporter_unique').on(
+      t.assessmentId,
+      t.reporterId,
+    ),
+  ],
+);
+
+// A teacher's or admin's judgement of one result (PRD 7.8): a verdict per comment plus a harmful flag.
+export const feedbackReviews = pgTable(
+  'feedback_reviews',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    assessmentId: uuid('assessment_id')
+      .notNull()
+      .references(() => speakingAssessments.id, { onDelete: 'cascade' }),
+    reviewerId: uuid('reviewer_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    verdicts: jsonb('verdicts').notNull(),
+    harmful: boolean('harmful').notNull().default(false),
+    note: text('note'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('feedback_reviews_assessment_id_idx').on(t.assessmentId),
+    index('feedback_reviews_reviewer_id_idx').on(t.reviewerId),
   ],
 );

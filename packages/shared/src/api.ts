@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ExamTrackSchema, LevelSchema } from './exam.js';
+import { CityKeySchema, HobbyKeySchema, MAX_HOBBIES, OccupationKeySchema, PreferredNameSchema } from './personalization.js';
 
 // API contract: error bodies and request/response shapes shared by web and api.
 
@@ -106,6 +107,15 @@ export const UpdateProfileRequestSchema = z.object({
   examTrack: ExamTrackSchema.optional(),
   level: LevelSchema.optional(),
   dailyGoalMinutes: z.int().min(1).max(240).optional(),
+  // Personalisation of sample answers; null clears a field so the set's default is used (AC-PERSONAL-01).
+  preferredName: PreferredNameSchema.nullable().optional(),
+  cityKey: CityKeySchema.nullable().optional(),
+  occupationKey: OccupationKeySchema.nullable().optional(),
+  hobbyKeys: z
+    .array(HobbyKeySchema)
+    .max(MAX_HOBBIES)
+    .transform((keys) => [...new Set(keys)])
+    .optional(),
 });
 export type UpdateProfileRequest = z.infer<typeof UpdateProfileRequestSchema>;
 

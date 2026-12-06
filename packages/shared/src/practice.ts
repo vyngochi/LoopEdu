@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { LearnerQuestionContentSchema } from './catalog.js';
 import { ExamTrackSchema, LevelSchema, SectionCodeSchema } from './exam.js';
-import { SupportLevelSchema } from './learning.js';
+import { ExtraReviewSchema, SupportLevelSchema } from './learning.js';
 
 // Practice sessions (B07): a learner starts a set at a support level and gets everything the player needs.
 
@@ -51,5 +51,7 @@ export const PracticeSessionSchema = PlayerViewSchema.extend({
   startedAt: z.string(),
   completedAt: z.string().nullable(),
   selfRating: SelfRatingSchema.nullable(),
+  // Only on the response that completed the session: did "Chưa nhớ" schedule an extra review.
+  extraReview: ExtraReviewSchema.nullable(),
 });
 export type PracticeSession = z.infer<typeof PracticeSessionSchema>;

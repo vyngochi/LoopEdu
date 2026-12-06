@@ -45,7 +45,11 @@ const CONTENT = {
   // Must never reach the learner (AC-DIAGRAM-02, AC-PRACTICE-02).
   sample_answer: 'Hi, I am {{name}} from {{city}}.',
   patterns: [{ key: 'part_of_daily_routine' }],
-  structure: { framework: 'mind_map_cue_points', nodes: [] },
+  structure: {
+    framework: 'mind_map_cue_points',
+    framework_version: 1,
+    nodes: [0, 1, 2, 3].map((i) => ({ id: `n${i}`, label: `node ${i}`, keywords: ['k'], point: i % 2 })),
+  },
 };
 
 interface Spec {

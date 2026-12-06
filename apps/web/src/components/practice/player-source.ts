@@ -1,8 +1,25 @@
-import type { ExamTrack, Level, PlayerView, SectionCode, SelfRating, SupportLevel } from "@loopedu/shared";
-import { completePracticeSession, completeReview, getQuestionSet, getReviewSession, startPracticeSession } from "@/lib/practice";
+import type { Diagram, ExamTrack, ExtraReview, Level, PlayerView, SectionCode, SelfRating, Survey, SurveyResult, SupportLevel } from "@loopedu/shared";
+import {
+  completePracticeSession,
+  completeReview,
+  getPracticeDiagram,
+  getQuestionSet,
+  getReviewDiagram,
+  getReviewSession,
+  startPracticeSession,
+  submitSurvey,
+} from "@/lib/practice";
 
 /** Phần đầu màn chọn mức hỗ trợ. */
-export type PlayerHeader = { topic: string; examType: ExamTrack; sectionCode: SectionCode; difficulty: Level; badge?: string };
+export type PlayerHeader = {
+  topic: string;
+  examType: ExamTrack;
+  sectionCode: SectionCode;
+  difficulty: Level;
+  badge?: string;
+  /** Mức hỗ trợ máy chủ gợi ý: từ khóa ở D+3, không hỗ trợ sau đó, ôn thêm giữ mức vừa dùng. */
+  defaultLevel?: SupportLevel;
+};
 
 /**
  * Màn luyện chạy trên hai nguồn: luyện một đề mới hoặc ôn một lượt đã đến hạn. Cùng giao diện, khác API.
@@ -19,7 +36,11 @@ export type PlayerSource = {
   canRetry: boolean;
   loadHeader(): Promise<PlayerHeader>;
   start(level: SupportLevel): Promise<PlayerView & { id: string }>;
-  complete(sessionId: string, rating: SelfRating, level: SupportLevel): Promise<unknown>;
+  /** Trả về trạng thái lượt ôn thêm nếu máy chủ vừa quyết định có hay không. */
+  complete(sessionId: string, rating: SelfRating, level: SupportLevel): Promise<ExtraReview | null>;
+  /** Chỉ lượt ôn: khảo sát sau khi nói khi không có bài mẫu. Luyện đề mới không có. */
+  submitSurvey?(sessionId: string, survey: Survey): Promise<SurveyResult>;
+  loadDiagram(sessionId: string): Promise<Diagram>;
 };
 
 export const practiceSource = (questionSetId: string): PlayerSource => ({
@@ -35,7 +56,8 @@ export const practiceSource = (questionSetId: string): PlayerSource => ({
     return { topic: d.topic.name, examType: d.examType, sectionCode: d.sectionCode, difficulty: d.difficulty };
   },
   start: (level) => startPracticeSession(questionSetId, level),
-  complete: (sessionId, rating) => completePracticeSession(sessionId, rating),
+  complete: async (sessionId, rating) => (await completePracticeSession(sessionId, rating)).extraReview,
+  loadDiagram: getPracticeDiagram,
 });
 
 export const reviewSource = (taskId: string): PlayerSource => ({
@@ -44,7 +66,7 @@ export const reviewSource = (taskId: string): PlayerSource => ({
   startLabel: "Bắt đầu ôn",
   doneTitle: "Đã ghi nhận lượt ôn",
   missing: { title: "Chưa tìm thấy lượt ôn này", description: "Lượt ôn có thể chưa đến hạn. Xem lại danh sách ôn nhé." },
-  // Ôn là nhớ lại, nên mặc định không hỗ trợ.
+  // Ôn là nhớ lại, nên mặc định không hỗ trợ; màn đổi sang mức máy chủ gợi ý khi đã tải xong.
   defaultLevel: "none",
   canRetry: false,
   loadHeader: async () => {
@@ -55,9 +77,12 @@ export const reviewSource = (taskId: string): PlayerSource => ({
       sectionCode: r.questionSet.sectionCode,
       difficulty: r.questionSet.difficulty,
       badge: r.milestoneDays ? `Ôn D+${r.milestoneDays}` : "Ôn thêm",
+      defaultLevel: r.defaultSupportLevel,
     };
   },
   start: (level) => getReviewSession(taskId, level),
   // Mức hỗ trợ đã dùng được ghi cùng lượt ôn.
-  complete: (_sessionId, rating, level) => completeReview(taskId, rating, level),
+  complete: async (_sessionId, rating, level) => (await completeReview(taskId, rating, level)).extraReview,
+  submitSurvey: (_sessionId, survey) => submitSurvey(taskId, survey),
+  loadDiagram: () => getReviewDiagram(taskId),
 });

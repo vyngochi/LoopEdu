@@ -173,3 +173,29 @@ describe('topics', () => {
     await expect(service.updateTopic(admin(), crypto.randomUUID(), { name: 'x' })).rejects.toMatchObject(code('NOT_FOUND'));
   });
 });
+
+describe('structure diagrams (AC-DIAGRAM-01)', () => {
+  const node = (i: number, extra: object = {}) => ({ id: `n${i}`, label: `point ${i}`, keywords: ['k'], ...extra });
+  const mindMap = (n: number, points = 2) => ({
+    framework: 'mind_map_cue_points' as const,
+    framework_version: 1,
+    nodes: Array.from({ length: n }, (_, i) => node(i, { point: i % points })),
+  });
+
+  it('accepts a diagram that follows its framework and covers every cue point', async () => {
+    const set = await service.createQuestionSet(request({ content: content({ structure: mindMap(4) }) }));
+    expect((await service.getQuestionSet(set.id)).version.content.structure?.nodes).toHaveLength(4);
+  });
+
+  it('refuses too few nodes, an uncovered cue point and a wrong slot, on create and on save', async () => {
+    const bad = [
+      content({ structure: mindMap(3) }), // the mind map needs 4 to 8 nodes
+      content({ structure: { ...mindMap(4), nodes: mindMap(4).nodes.map((n) => ({ ...n, point: 0 })) } }), // cue point 2 uncovered
+      content({ structure: { framework: 'timeline', framework_version: 1, nodes: [0, 1, 2, 3].map((i) => node(i, { slot: 'someday' })) } }),
+    ];
+    for (const c of bad) await expect(service.createQuestionSet(request({ content: c }))).rejects.toMatchObject(code('VALIDATION_FAILED'));
+
+    const set = await service.createQuestionSet(request());
+    await expect(service.saveQuestionSetContent(set.id, content({ structure: mindMap(3) }))).rejects.toMatchObject(code('VALIDATION_FAILED'));
+  });
+});

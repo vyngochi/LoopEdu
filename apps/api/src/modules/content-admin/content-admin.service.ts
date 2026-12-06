@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   BlueprintRulesSchema,
   QuestionContentSchema,
+  structureIssues,
   type AdminQuestionSet,
   type AdminQuestionSetDetail,
   type AdminTopic,
@@ -139,7 +140,15 @@ export class ContentAdminService {
     };
   }
 
+  /** A diagram that breaks its framework's rules never reaches a learner (AC-DIAGRAM-01). */
+  private assertStructure(c: QuestionContent) {
+    if (!c.structure) return;
+    const issues = structureIssues(c.structure, c.cue_points?.length ?? c.questions?.length ?? 0);
+    if (issues.length) throw new ApiException('VALIDATION_FAILED', `structure: ${issues.join('; ')}`);
+  }
+
   async createQuestionSet(req: CreateQuestionSetRequest): Promise<AdminQuestionSetDetail> {
+    this.assertStructure(req.content);
     const created = await this.repo.createQuestionSet(req.topicId, req.examType, req.sectionCode, req.content);
     if (created === 'no_topic') throw new ApiException('NOT_FOUND', 'Topic not found');
     if (created === 'no_blueprint') throw new ApiException('CONFLICT', NO_BLUEPRINT);
@@ -147,6 +156,7 @@ export class ContentAdminService {
   }
 
   async saveQuestionSetContent(id: string, content: QuestionContent): Promise<AdminQuestionSetDetail> {
+    this.assertStructure(content);
     const result = await this.repo.saveQuestionSetContent(id, content);
     if (result === 'not_found') throw new ApiException('NOT_FOUND', 'Question set not found');
     if (result === 'rejected') throw new ApiException('CONFLICT', 'A rejected question set cannot be edited');

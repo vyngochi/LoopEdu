@@ -262,6 +262,15 @@ describe('updateProfile (onboarding)', () => {
     expect(me.profile).toMatchObject({ timezone: 'Asia/Bangkok', dailyGoalMinutes: 5 });
     expect((await service.updateProfile(id, {})).profile.dailyGoalMinutes).toBe(5);
   });
+
+  it('saves personalisation, changes one field at a time and clears a field with null (AC-PERSONAL-01)', async () => {
+    const id = await signUp('personal@example.com');
+    const me = await service.updateProfile(id, { preferredName: 'Minh', cityKey: 'hue', occupationKey: 'engineer', hobbyKeys: ['cooking', 'gym'] });
+    expect(me.profile).toMatchObject({ preferredName: 'Minh', cityKey: 'hue', occupationKey: 'engineer', hobbyKeys: ['cooking', 'gym'] });
+
+    expect((await service.updateProfile(id, { cityKey: 'hanoi' })).profile).toMatchObject({ preferredName: 'Minh', cityKey: 'hanoi', hobbyKeys: ['cooking', 'gym'] });
+    expect((await service.updateProfile(id, { preferredName: null, hobbyKeys: [] })).profile).toMatchObject({ preferredName: null, cityKey: 'hanoi', hobbyKeys: [] });
+  });
 });
 
 describe('password sign-in', () => {

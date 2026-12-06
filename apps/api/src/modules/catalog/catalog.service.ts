@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   QuestionContentSchema,
+  type Diagram,
   type LearnerQuestionContent,
   type PlayerView,
   type SupportLevel,
@@ -13,7 +14,7 @@ import {
 import { ApiException } from '../../common/api-exception.js';
 import { ContentAdminService } from '../content-admin/content-admin.service.js';
 import { CatalogRepository } from './catalog.repository.js';
-import { planTiming, renderSamples } from './player-view.js';
+import { buildDiagram, checklistSize, planTiming, renderSamples, type PersonalValues } from './player-view.js';
 
 type Row = Awaited<ReturnType<CatalogRepository['list']>>[number];
 
@@ -100,15 +101,35 @@ export class CatalogService {
    * What the player gets for one pinned version: only the help the support level allows (AC-DIAGRAM-02),
    * the sample with placeholders filled in (AC-PRACTICE-02) and timers from the set or its blueprint.
    */
-  async playerView(versionId: string, level: SupportLevel): Promise<PlayerView> {
+  async playerView(versionId: string, level: SupportLevel, values: PersonalValues = {}): Promise<PlayerView> {
     const v = await this.getVersion(versionId);
     const { ideaHints, usefulExpressions, ...content } = v.content;
     return {
       questionSet: v.set,
       content: level === 'none' ? content : { ...content, ideaHints, usefulExpressions },
-      sampleAnswers: level === 'sample' ? renderSamples(v.raw) : null,
+      sampleAnswers: level === 'sample' ? renderSamples(v.raw, values) : null,
       timing: planTiming(v.set.sectionCode, v.raw, await this.blueprints.getBlueprintRules(v.blueprintId)),
     };
+  }
+
+  /**
+   * The diagram of a pinned version. The caller decides when the learner may see it (only after speaking,
+   * AC-DIAGRAM-02); a set without a diagram is NOT_FOUND.
+   */
+  async diagram(versionId: string, values: PersonalValues = {}): Promise<Diagram> {
+    const diagram = buildDiagram((await this.getVersion(versionId)).raw, values);
+    if (!diagram) throw new ApiException('NOT_FOUND', 'This set has no diagram');
+    return diagram;
+  }
+
+  /** The sample of a pinned version for a learner who earned it (survey submitted). */
+  async sampleAnswers(versionId: string, values: PersonalValues = {}): Promise<string[]> {
+    return renderSamples((await this.getVersion(versionId)).raw, values);
+  }
+
+  /** How many cue points or questions a survey checklist has for this version. */
+  async checklistSize(versionId: string): Promise<number> {
+    return checklistSize((await this.getVersion(versionId)).raw);
   }
 
   /** A draft or another learner's pending set looks the same as a missing one, so ids cannot be probed. */

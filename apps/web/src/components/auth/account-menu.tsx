@@ -64,11 +64,20 @@ export function AccountMenu() {
         <p className="type-caption truncate px-3 py-2 text-fg-secondary">{me.email}</p>
         {isOnboarded(me.profile) ? (
           <>
+            <Link href="/home" className={buttonClass({ variant: "ghost", fullWidth: true })}>
+              Trang chủ
+            </Link>
             <Link href="/practice" className={buttonClass({ variant: "ghost", fullWidth: true })}>
               Luyện tập
             </Link>
             <Link href="/reviews" className={buttonClass({ variant: "ghost", fullWidth: true })}>
               Ôn tập
+            </Link>
+            <Link href="/history" className={buttonClass({ variant: "ghost", fullWidth: true })}>
+              Lịch sử
+            </Link>
+            <Link href="/settings" className={buttonClass({ variant: "ghost", fullWidth: true })}>
+              Thiết lập
             </Link>
           </>
         ) : (

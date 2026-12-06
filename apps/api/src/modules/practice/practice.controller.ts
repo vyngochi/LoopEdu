@@ -5,6 +5,7 @@ import {
   IdParamSchema,
   type CompletePracticeSessionRequest,
   type CreatePracticeSessionRequest,
+  type Diagram,
   type PracticeSession,
 } from '@loopedu/shared';
 import { CurrentUser, type AuthUser } from '../../common/current-user.js';
@@ -35,5 +36,10 @@ export class PracticeController {
     @Body({ schema: CompletePracticeSessionRequestSchema }) body: CompletePracticeSessionRequest,
   ): Promise<PracticeSession> {
     return this.practice.complete(user.id, id, body);
+  }
+
+  @Get(':id/diagram')
+  diagram(@CurrentUser() user: AuthUser, @Param('id', { schema: IdParamSchema }) id: string): Promise<Diagram> {
+    return this.practice.diagram(user.id, id);
   }
 }

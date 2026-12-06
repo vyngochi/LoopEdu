@@ -131,7 +131,7 @@ export function OnboardingForm() {
   useEffect(() => {
     getMe().then(
       ({ profile: p }) => {
-        if (isOnboarded(p)) return router.replace("/");
+        if (isOnboarded(p)) return router.replace("/home");
         const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
         const timezone = p.timezone ?? detected;
         setZones(timeZones(timezone));
@@ -191,7 +191,7 @@ export function OnboardingForm() {
         dailyGoalMinutes: Number(form.goal),
         timezone: form.timezone,
       });
-      router.replace("/");
+      router.replace("/home");
     } catch (err) {
       const code = err instanceof ApiRequestError ? err.code : "NETWORK";
       if (code === "AGE_NOT_ELIGIBLE") {

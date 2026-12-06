@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { StructureSchema } from './diagram.js';
 import { ExamTrackSchema, LevelSchema, SectionCodeSchema } from './exam.js';
 
 // Catalog: what a learner can pick (topics, question sets) and the content a set holds (PRD tech 11.3).
@@ -34,6 +35,8 @@ export const QuestionContentSchema = z.looseObject({
   sample_answer: z.string().min(1).optional(),
   sample_answers: z.array(z.string().min(1)).optional(),
   personalization_defaults: z.record(z.string(), z.string()).optional(),
+  // Framework diagram; never part of what the player receives (AC-DIAGRAM-02).
+  structure: StructureSchema.optional(),
 });
 export type QuestionContent = z.infer<typeof QuestionContentSchema>;
 

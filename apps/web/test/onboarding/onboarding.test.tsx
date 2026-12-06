@@ -60,6 +60,6 @@ describe("auth client có token", () => {
       "fetch",
       vi.fn().mockResolvedValueOnce(json(profile({ birthYear: 2000, timezone: "Asia/Ho_Chi_Minh", examTrack: "ielts" }))),
     );
-    expect(await pathAfterSignIn()).toBe("/");
+    expect(await pathAfterSignIn()).toBe("/home");
   });
 });

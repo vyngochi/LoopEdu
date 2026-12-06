@@ -4,11 +4,15 @@ import {
   IdParamSchema,
   ListReviewsQuerySchema,
   ReviewSessionQuerySchema,
+  SurveySchema,
   type CompleteReviewRequest,
+  type Diagram,
   type ListReviewsQuery,
   type ReviewList,
   type ReviewSession,
   type ReviewSessionQuery,
+  type Survey,
+  type SurveyResult,
 } from '@loopedu/shared';
 import { CurrentUser, type AuthUser } from '../../common/current-user.js';
 import { ReviewService } from './review.service.js';
@@ -39,5 +43,20 @@ export class ReviewController {
     @Body({ schema: CompleteReviewRequestSchema }) body: CompleteReviewRequest,
   ): Promise<ReviewSession> {
     return this.reviews.complete(user.id, id, body);
+  }
+
+  @Post('review-tasks/:id/survey')
+  @HttpCode(200)
+  survey(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: IdParamSchema }) id: string,
+    @Body({ schema: SurveySchema }) body: Survey,
+  ): Promise<SurveyResult> {
+    return this.reviews.submitSurvey(user.id, id, body);
+  }
+
+  @Get('review-tasks/:id/diagram')
+  diagram(@CurrentUser() user: AuthUser, @Param('id', { schema: IdParamSchema }) id: string): Promise<Diagram> {
+    return this.reviews.diagram(user.id, id);
   }
 }

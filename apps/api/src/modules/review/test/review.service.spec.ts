@@ -8,6 +8,8 @@ import { CatalogRepository } from '../../catalog/catalog.repository.js';
 import { CatalogService } from '../../catalog/catalog.service.js';
 import { ContentAdminRepository } from '../../content-admin/content-admin.repository.js';
 import { ContentAdminService } from '../../content-admin/content-admin.service.js';
+import { BillingQuotaRepository } from '../../billing-quota/billing-quota.repository.js';
+import { BillingQuotaService } from '../../billing-quota/billing-quota.service.js';
 import { PracticeRepository } from '../../practice/practice.repository.js';
 import { PracticeService } from '../../practice/practice.service.js';
 import { ReviewRepository } from '../review.repository.js';
@@ -29,7 +31,7 @@ beforeAll(async () => {
   const catalog = new CatalogService(new CatalogRepository(db), admin);
   const auth = { me: async () => ({ profile: { timezone } }) } as unknown as AuthService;
   reviews = new ReviewService(new ReviewRepository(db), catalog, auth);
-  practice = new PracticeService(new PracticeRepository(db), catalog, reviews, auth);
+  practice = new PracticeService(new PracticeRepository(db), catalog, reviews, auth, new BillingQuotaService(new BillingQuotaRepository(db), auth));
   [{ id: alice }] = await db.insert(users).values({ email: 'alice@example.com' }).returning();
   [{ id: bob }] = await db.insert(users).values({ email: 'bob@example.com' }).returning();
   const bp = await admin.createBlueprint(alice, { examType: 'ielts', rules: DEFAULT_BLUEPRINT_RULES.ielts });
@@ -121,10 +123,16 @@ describe('what is due (AC-REVIEW-02)', () => {
 
 describe('doing a review', () => {
   const firstTaskOf = async (set: { id: string }) => (await list('2027-06-04T05:00:00Z')).items.find((t) => t.questionSet.id === set.id)!;
+  // Speaking without the sample needs the survey first (AC-REVIEW-04); a confident one changes nothing else.
+  const surveyed = (task: { id: string }, level: 'none' | 'diagram' = 'none') =>
+    at('2027-06-04T05:00:00Z', () =>
+      reviews.submitSurvey(alice, task.id, level === 'none' ? { supportLevel: 'none', coveredPoints: [0], confidence: 4 } : { supportLevel: 'diagram', usedSample: 'none', fluency: 4 }),
+    );
 
   it('completes a due task, removes it from the due list and records the rating and support level', async () => {
     const set = await studied();
     const task = await firstTaskOf(set);
+    await surveyed(task);
     const done = await at('2027-06-04T05:00:00Z', () => reviews.complete(alice, task.id, { selfRating: 'partial', supportLevel: 'none' }));
     expect(done).toMatchObject({ id: task.id, selfRating: 'partial', supportLevel: 'none', milestoneDays: 3 });
     expect(done.completedAt).not.toBeNull();
@@ -133,6 +141,7 @@ describe('doing a review', () => {
 
   it('answers a repeated request with the stored result and refuses a different one', async () => {
     const task = await firstTaskOf(await studied());
+    await surveyed(task);
     const first = await at('2027-06-04T05:00:00Z', () => reviews.complete(alice, task.id, { selfRating: 'good', supportLevel: 'none' }));
     const again = await at('2027-06-04T06:00:00Z', () => reviews.complete(alice, task.id, { selfRating: 'good', supportLevel: 'none' }));
     expect(again.completedAt).toBe(first.completedAt);
@@ -141,6 +150,7 @@ describe('doing a review', () => {
 
   it('transitions once when the same request arrives in parallel', async () => {
     const task = await firstTaskOf(await studied());
+    await surveyed(task, 'diagram');
     const results = await at('2027-06-04T05:00:00Z', () =>
       Promise.all(Array.from({ length: 5 }, () => reviews.complete(alice, task.id, { selfRating: 'good', supportLevel: 'diagram' }))),
     );

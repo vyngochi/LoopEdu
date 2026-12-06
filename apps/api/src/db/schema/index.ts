@@ -1,4 +1,4 @@
-// Drizzle schema = source of truth for the database (PRD tech tab, section 11): 24 tables.
+// Drizzle schema = source of truth for the database (PRD tech tab, section 11): 25 tables.
 // One file per domain; enums and the shared `createdAt` column are split out so files never import each other in a loop.
 // Rules SQL cannot express here (append-only, immutable once active/published) are triggers in drizzle/0003_invariants.sql.
 export * from './enums.js';

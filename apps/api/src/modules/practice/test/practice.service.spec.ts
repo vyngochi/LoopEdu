@@ -8,6 +8,8 @@ import { CatalogService } from '../../catalog/catalog.service.js';
 import { ContentAdminRepository } from '../../content-admin/content-admin.repository.js';
 import { ContentAdminService } from '../../content-admin/content-admin.service.js';
 import type { AuthService } from '../../auth/auth.service.js';
+import { BillingQuotaRepository } from '../../billing-quota/billing-quota.repository.js';
+import { BillingQuotaService } from '../../billing-quota/billing-quota.service.js';
 import { ReviewRepository } from '../../review/review.repository.js';
 import { ReviewService } from '../../review/review.service.js';
 import { PracticeRepository } from '../practice.repository.js';
@@ -32,6 +34,7 @@ beforeAll(async () => {
     catalog,
     new ReviewService(new ReviewRepository(db), catalog, auth),
     auth,
+    new BillingQuotaService(new BillingQuotaRepository(db), auth),
   );
   [{ id: alice }] = await db.insert(users).values({ email: 'alice@example.com' }).returning();
   [{ id: bob }] = await db.insert(users).values({ email: 'bob@example.com' }).returning();

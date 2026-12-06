@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, eq } from 'drizzle-orm';
+import { and, count, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import type { SelfRating, SupportLevel } from '@loopedu/shared';
 import type { Database, Tx } from '../../db/database.js';
 import { practiceSessions } from '../../db/schema/index.js';
@@ -45,5 +45,44 @@ export class PracticeRepository {
       if (row) await onCompleted(tx, row);
       return row ?? null;
     });
+  }
+
+  // ---- history, streak and what was studied ----
+
+  /** Newest completed sessions, up to `limit`. */
+  listCompleted(userId: string, limit: number) {
+    return this.db
+      .select()
+      .from(practiceSessions)
+      .where(and(eq(practiceSessions.userId, userId), eq(practiceSessions.status, 'completed')))
+      .orderBy(desc(practiceSessions.completedAt), desc(practiceSessions.id))
+      .limit(limit);
+  }
+
+  async countCompleted(userId: string): Promise<number> {
+    const [{ n }] = await this.db
+      .select({ n: count() })
+      .from(practiceSessions)
+      .where(and(eq(practiceSessions.userId, userId), eq(practiceSessions.status, 'completed')));
+    return n;
+  }
+
+  /** Distinct learner-local days (YYYY-MM-DD) with a completed session. */
+  async completedLocalDates(userId: string, timezone: string): Promise<string[]> {
+    const day = sql<string>`to_char(${practiceSessions.completedAt} at time zone ${timezone}, 'YYYY-MM-DD')`;
+    const rows = await this.db
+      .selectDistinct({ day })
+      .from(practiceSessions)
+      .where(and(eq(practiceSessions.userId, userId), isNotNull(practiceSessions.completedAt)));
+    return rows.map((r) => r.day);
+  }
+
+  /** Versions this learner has finished at least once. */
+  async studiedVersionIds(userId: string): Promise<string[]> {
+    const rows = await this.db
+      .selectDistinct({ id: practiceSessions.questionSetVersionId })
+      .from(practiceSessions)
+      .where(and(eq(practiceSessions.userId, userId), eq(practiceSessions.status, 'completed')));
+    return rows.map((r) => r.id);
   }
 }

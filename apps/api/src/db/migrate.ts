@@ -4,6 +4,7 @@
 import { resolve } from 'node:path';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import { PgBoss } from 'pg-boss';
 
 try {
   process.loadEnvFile(resolve(import.meta.dirname, '../../../../.env'));
@@ -18,6 +19,13 @@ const db = drizzle(url);
 try {
   await migrate(db, { migrationsFolder: resolve(import.meta.dirname, '../../drizzle') });
   console.log('Migrations applied');
+  // The job queue keeps its own schema (`pgboss`). Installing it takes DDL rights, which the app's DB user does not
+  // have, so it is done here; the API starts pg-boss with `migrate: false`. A no-op when it is up to date.
+  const boss = new PgBoss({ connectionString: url, supervise: false, schedule: false });
+  boss.on('error', (e) => console.error('pg-boss:', e.message));
+  await boss.start();
+  await boss.stop({ graceful: true });
+  console.log('Job queue schema ready');
 } finally {
   await db.$client.end();
 }

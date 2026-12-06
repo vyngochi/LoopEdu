@@ -19,7 +19,7 @@ export const apiPost = <T>(path: string, body: unknown, schema: Schema<T>) => ap
 
 /** Gọi API bất kỳ; có `token` thì gửi kèm `Authorization: Bearer`. */
 export async function apiRequest<T>(
-  method: "GET" | "POST" | "PUT",
+  method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
   body: unknown,
   schema: Schema<T>,

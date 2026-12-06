@@ -22,7 +22,10 @@ import { PhaseTimer } from "./phase-timer";
 import { practiceSource, reviewSource, type PlayerHeader } from "./player-source";
 import { LEVEL_LABEL, SECTION_LABEL, firstPhase, nextPhase, phaseSeconds, type Phase } from "./player-state";
 import { QuestionBody } from "./question-body";
-import { SurveyStep } from "./survey-step";
+import { ConsentDialog } from "./consent-dialog";
+import { SurveyStep, checklistOf } from "./survey-step";
+import { useVoice } from "./use-voice";
+import { RecordingIndicator, VoicePanel, VoiceToggle } from "./voice-panel";
 
 const SUPPORT_OPTIONS = [
   { value: "sample", label: "Bài mẫu" },
@@ -72,7 +75,8 @@ type Session = PlayerView & { id: string };
 
 /**
  * Màn luyện: chọn mức hỗ trợ → chuẩn bị/nói theo đồng hồ của đề → tự đánh giá. `mode` chọn nguồn:
- * luyện một đề mới (`id` là đề) hoặc ôn một lượt đến hạn (`id` là lượt ôn). Chưa ghi âm (V03).
+ * luyện một đề mới (`id` là đề) hoặc ôn một lượt đến hạn (`id` là lượt ôn). Có ghi âm tùy chọn (V03): micro mở suốt phiên,
+ * chỉ lấy mẫu ở bước nói; nói xong thì nghe lại và gửi chấm. Luyện lại = mở phiên mới (chưa có "ghi lại" riêng cho bản vừa nói).
  */
 export function PlayerScreen({ mode, id }: { mode: "practice" | "review"; id: string }) {
   const router = useRouter();
@@ -93,6 +97,8 @@ export function PlayerScreen({ mode, id }: { mode: "practice" | "review"; id: st
   const [surveyFailed, setSurveyFailed] = useState<string | null>(null);
   const [extra, setExtra] = useState<ExtraReview | null>(null);
   const [diagram, setDiagram] = useState<Diagram | null>(null);
+  const voice = useVoice();
+  const [consentOpen, setConsentOpen] = useState(false);
 
   const fail = useCallback(
     (err: unknown) => {
@@ -121,14 +127,18 @@ export function PlayerScreen({ mode, id }: { mode: "practice" | "review"; id: st
     void load();
   }, [load]);
 
-  async function start() {
+  async function start(consented = false) {
+    // Chưa đồng ý xử lý giọng nói thì hỏi trước; từ chối thì luyện không ghi âm (AC-VOICE-04).
+    if (voice.needsConsent && !consented) return setConsentOpen(true);
     setStarting(true);
     setStartFailed(null);
     try {
+      await voice.begin();
       const s = await source.start(level);
       setSession(s);
       setPhase(firstPhase(s.timing));
     } catch (err) {
+      voice.clear();
       if (err instanceof ApiRequestError && err.code === "UNAUTHORIZED") return router.replace("/login");
       setStartFailed(
         err instanceof ApiRequestError && err.code === "CONFLICT"
@@ -185,6 +195,7 @@ export function PlayerScreen({ mode, id }: { mode: "practice" | "review"; id: st
 
   // Quay lại màn chọn mức hỗ trợ để mở một phiên mới.
   const again = () => {
+    voice.clear();
     setSurveyResult(null);
     setSurveyFailed(null);
     setExtra(null);
@@ -200,7 +211,17 @@ export function PlayerScreen({ mode, id }: { mode: "practice" | "review"; id: st
     setPhase((p) => (session ? nextPhase(session.timing, p) : p));
   }, [session]);
 
+  // Chỉ lấy mẫu ở bước nói; hết các bước thì đóng micro và chuyển sang nghe lại.
+  const { capture, finish } = voice;
+  useEffect(() => {
+    capture(phase.kind === "speak");
+    if (phase.kind === "done") void finish();
+  }, [phase, capture, finish]);
+
   const back = source.backHref;
+  const sendVoice = () => {
+    if (session) void voice.send(mode === "review" ? { reviewTaskId: session.id, supportLevel: level } : { practiceSessionId: session.id });
+  };
 
   if (failure === "missing")
     return shell(
@@ -253,15 +274,34 @@ export function PlayerScreen({ mode, id }: { mode: "practice" | "review"; id: st
           <p className="type-body text-fg-secondary">{SUPPORT_HINT[level]}</p>
         </div>
 
+        <VoiceToggle voice={voice} />
+
         {startFailed !== null && (
           <Banner tone="error" title="Chưa bắt đầu được">
             {startFailed}
           </Banner>
         )}
       </div>,
-      <Button variant="primary" size="l" fullWidth loading={starting} onClick={() => void start()}>
-        {starting ? "Đang mở đề…" : source.startLabel}
-      </Button>,
+      <>
+        <Button variant="primary" size="l" fullWidth loading={starting} onClick={() => void start()}>
+          {starting ? "Đang mở đề…" : source.startLabel}
+        </Button>
+        {voice.info && voice.info !== "unavailable" && (
+          <ConsentDialog
+            open={consentOpen}
+            eligibility={voice.info.eligibility}
+            onClose={() => {
+              setConsentOpen(false);
+              voice.setEnabled(false);
+            }}
+            onGrant={async () => {
+              await voice.grant();
+              setConsentOpen(false);
+              await start(true);
+            }}
+          />
+        )}
+      </>,
     );
 
   // --- Phiên luyện ---
@@ -283,6 +323,7 @@ export function PlayerScreen({ mode, id }: { mode: "practice" | "review"; id: st
               : "Lịch ôn D+3, D+7, D+21 vẫn giữ nguyên."}
           </Banner>
         )}
+        <VoicePanel voice={voice} onSend={sendVoice} checklist={checklistOf(session.content)} />
         {diagram && <DiagramView diagram={diagram} />}
       </div>,
       <div className="flex gap-3">
@@ -308,6 +349,7 @@ export function PlayerScreen({ mode, id }: { mode: "practice" | "review"; id: st
     return shell(
       header(back, progress),
       <div className="flex flex-col gap-5">
+        <VoicePanel voice={voice} onSend={sendVoice} checklist={checklistOf(session.content)} />
         {surveyResult && surveyResult.sampleAnswers.length > 0 && (
           <Card as="section" aria-label="Bài mẫu để đối chiếu" className="flex flex-col gap-2">
             <p className="type-overline text-fg-secondary">Bài mẫu để đối chiếu</p>
@@ -347,11 +389,14 @@ export function PlayerScreen({ mode, id }: { mode: "practice" | "review"; id: st
   return shell(
     header(back, progress),
     <QuestionBody session={session} phase={phase} />,
-    <div className="flex items-center gap-4">
+    <div className="flex flex-col gap-3">
+      <RecordingIndicator voice={voice} speaking={phase.kind === "speak"} />
+      <div className="flex items-center gap-4">
       <PhaseTimer key={phaseKey} phase={phase} seconds={phaseSeconds(session.timing, phase)} onDone={advance} />
       <Button variant="primary" size="l" onClick={advance}>
         {phase.kind === "speak" ? "Xong câu này" : phase.kind === "prep" ? "Bắt đầu nói" : "Bắt đầu chuẩn bị"}
       </Button>
+      </div>
     </div>,
   );
 }

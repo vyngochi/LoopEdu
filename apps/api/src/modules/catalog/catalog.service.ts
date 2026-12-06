@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import {
   QuestionContentSchema,
+  type AssessmentMode,
+  type ExamTrack,
   type Diagram,
   type LearnerQuestionContent,
   type PlayerView,
@@ -17,6 +19,15 @@ import { CatalogRepository } from './catalog.repository.js';
 import { buildDiagram, checklistSize, planTiming, renderSamples, type PersonalValues } from './player-view.js';
 
 type Row = Awaited<ReturnType<CatalogRepository['list']>>[number];
+
+export interface VoiceSpec {
+  track: ExamTrack;
+  mode: AssessmentMode;
+  referenceText: string | null;
+  prompt: string;
+  checklist: string[];
+  nodes: { id: string; label: string }[];
+}
 
 const toSummary = (r: Row): QuestionSetSummary => ({
   id: r.id,
@@ -130,6 +141,29 @@ export class CatalogService {
   /** How many cue points or questions a survey checklist has for this version. */
   async checklistSize(versionId: string): Promise<number> {
     return checklistSize((await this.getVersion(versionId)).raw);
+  }
+
+  /**
+   * What a recording of this version is scored against (PRD 7): read-along with the text the learner was
+   * shown, or free speech. Read-along when the sample was visible when recording began (AC-VOICE-11), and
+   * always for TOEIC read aloud, where the passage is the text (AC-TOEIC-02). The text is rendered now and
+   * snapshotted by the caller, so a later edit cannot change what was scored.
+   */
+  async voiceSpec(versionId: string, level: SupportLevel, values: PersonalValues = {}): Promise<VoiceSpec> {
+    const v = await this.getVersion(versionId);
+    const c = v.raw;
+    const samples = renderSamples(c, values);
+    const reference =
+      v.set.sectionCode === 'toeic_read_aloud' ? (c.passage ?? null) : level === 'sample' && samples.length ? samples.join(' ') : null;
+    const questions = (c.questions ?? []).map((q) => (typeof q === 'string' ? q : q.text));
+    return {
+      track: v.set.examType,
+      mode: reference ? 'read_along' : 'free',
+      referenceText: reference,
+      prompt: [c.prompt, ...questions].filter(Boolean).join('\n'),
+      checklist: c.cue_points ?? questions,
+      nodes: (c.structure?.nodes ?? []).map((n) => ({ id: n.id, label: n.label })),
+    };
   }
 
   /** A draft or another learner's pending set looks the same as a missing one, so ids cannot be probed. */

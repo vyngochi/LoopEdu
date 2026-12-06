@@ -14,6 +14,7 @@ import {
   type HistoryList,
   type PracticeSession,
   type Progress,
+  type SupportLevel,
 } from '@loopedu/shared';
 import { ApiException } from '../../common/api-exception.js';
 import { AuthService } from '../auth/auth.service.js';
@@ -84,6 +85,13 @@ export class PracticeService {
     if (!existing) throw new ApiException('NOT_FOUND', 'Practice session not found');
     if (existing.status === 'completed' && existing.selfRating === req.selfRating) return this.view(existing, learner);
     throw new ApiException('CONFLICT', 'This session is already finished');
+  }
+
+  /** For voice: the version being practised and the support level it started at, for the owner only. */
+  async voiceContext(userId: string, id: string): Promise<{ questionSetVersionId: string; supportLevel: SupportLevel }> {
+    const row = await this.repo.findOwned(userId, id);
+    if (!row) throw new ApiException('NOT_FOUND', 'Practice session not found');
+    return { questionSetVersionId: row.questionSetVersionId, supportLevel: row.supportLevel };
   }
 
   /** The diagram of a finished session. Before that the learner has not spoken yet (AC-DIAGRAM-02). */

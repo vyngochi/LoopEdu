@@ -61,6 +61,13 @@ Mọi môi trường dùng R2 qua S3 API, mỗi môi trường một bucket priv
 - API: http://localhost:4000/api/v1/health
 - Hộp thư email thử: http://localhost:8025
 
+### Chấm giọng nói (M3)
+
+- **Biến môi trường:** `AZURE_SPEECH_KEY`/`AZURE_SPEECH_REGION` (chấm phát âm), `OPENAI_API_KEY` (viết phản hồi), `AI_MONTHLY_BUDGET_USD` (ngân sách tháng; ≥ 80% cảnh báo, ≥ 100% tạm dừng lượt chấm mới, luyện không ghi âm vẫn chạy). Thiếu `S3_BUCKET` thì API vẫn chạy, chỉ phần ghi âm báo chưa dùng được.
+- **pg-boss:** hàng đợi chấm nằm trong schema `pgboss` của chính Postgres. `pnpm db:migrate` tạo schema này; API khởi động với `migrate:false` nên user của ứng dụng không cần quyền DDL. Nếu user migrate và user ứng dụng khác nhau, cấp `USAGE` và quyền bảng trên schema `pgboss` cho user ứng dụng.
+- **Xóa dữ liệu:** cron mỗi giờ xóa audio quá 7 ngày; người học tự xóa toàn bộ ở Thiết lập. Chưa có khóa leader cho cron: chạy nhiều instance thì việc dọn chạy lặp (vô hại nhưng thừa).
+- **Test không gọi dịch vụ thật:** Azure, OpenAI, S3 đều dùng mock. Adapter Azure/OpenAI chưa chạy thử với khóa thật; chạy spike V01 trước khi bật cho người dùng.
+
 ### Chạy web bằng Docker (ảnh production)
 
 Build từ gốc repo, ảnh dùng Next standalone, chạy bằng user `node`:

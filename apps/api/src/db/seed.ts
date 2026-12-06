@@ -94,6 +94,51 @@ const SETS = [
       ],
     },
   },
+  {
+    // Q1–2: read aloud. The passage is the reference text, so recordings are always scored read-along.
+    slug: 'library-notice',
+    topic: 'Library notice',
+    examType: 'toeic',
+    section: 'toeic_read_aloud',
+    difficulty: 'beginner',
+    content: {
+      passage:
+        'Welcome to Riverside Library. Our reading rooms are open from nine in the morning until eight in the evening. Please keep your voice low, and return borrowed books within two weeks.',
+    },
+  },
+  {
+    // Q5–7: respond to questions, 3 s to prepare and 15–30 s to answer each.
+    slug: 'daily-routine',
+    topic: 'Daily routine',
+    examType: 'toeic',
+    section: 'toeic_respond',
+    difficulty: 'beginner',
+    content: {
+      questions: [
+        { text: 'What time do you usually get up on weekdays?', prep_seconds: 3, response_seconds: 15 },
+        { text: 'How do you usually get to work or school?', prep_seconds: 3, response_seconds: 15 },
+        { text: 'Describe what you like to do after work or school.', prep_seconds: 3, response_seconds: 30 },
+      ],
+      sample_answers: [
+        'I usually get up at six thirty so that I have time for breakfast.',
+        'I go by bus because it is cheap and there is a stop near my home.',
+        'After school I like to read or go for a walk. It helps me relax before dinner.',
+      ],
+    },
+  },
+  {
+    // Q11: express an opinion, 45 s to prepare and 60 s to speak.
+    slug: 'working-from-home',
+    topic: 'Working from home',
+    examType: 'toeic',
+    section: 'toeic_opinion',
+    difficulty: 'intermediate',
+    content: {
+      prompt: 'Some people prefer to work from home, while others prefer to work in an office. Which do you prefer and why?',
+      sample_answer:
+        'I prefer working in an office. First, it is easier to talk with my team and solve problems quickly. Second, I can separate work from rest, which keeps me focused. For these reasons, I choose the office.',
+    },
+  },
 ] as const;
 
 const client = new pg.Client({ connectionString: url });
